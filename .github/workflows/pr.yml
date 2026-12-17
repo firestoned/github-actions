@@ -457,6 +457,9 @@ jobs:
           base-ref: origin/main
         continue-on-error: true  # Don't fail if commits aren't signed in test
 
+      - name: Test verify-signed-commits commit selection (offline)
+        run: bash security/verify-signed-commits/tests/run.sh
+
   test-actions-validity:
     name: Validate Action Syntax
     runs-on: ubuntu-latest
