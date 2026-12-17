@@ -9,7 +9,7 @@ A composite GitHub Action that verifies all commits in pull requests, pushes, or
 - Detailed reporting of unsigned commits
 - Fails workflows with unsigned commits
 - Uses GitHub's "Verified" badge system
-- Handles new branches and force pushes
+- Handles new branches, force pushes and rewinds (fails closed when it cannot tell what a push added)
 - Clear error messages with setup instructions
 - No local GPG/SSH configuration needed
 
@@ -141,10 +141,17 @@ base-ref: origin/main
 
 ### Push Mode (`verify-mode: push`)
 
-Verifies commits in a push:
-- For existing branches: Compares `github.event.before..HEAD`
-- For new branches: Checks only the latest commit
-- Automatically handles new branch detection
+Verifies the commits a push added:
+- For existing branches: `github.event.before..HEAD`
+- For new branches: only the latest commit
+- After a force push, the previous tip (`github.event.before`) is usually
+  not in the checkout any more, so `before..HEAD` cannot be computed. The
+  action then verifies the commits listed in the push event's payload
+  (GitHub lists those reachable from the new tip and not from the old one,
+  the same set). A push that only moves the branch back verifies the tip.
+- With no payload to read, it tries `git fetch origin <before>`; if that
+  fails too, or the payload lists 2048 commits (GitHub's cap, so possibly
+  truncated), the action fails rather than verify less than the push added.
 
 Example:
 ```yaml
@@ -169,7 +176,8 @@ verify-mode: release
 
 ### Verification Process
 
-1. **Determine commits**: Based on verification mode
+1. **Determine commits**: Based on verification mode (`verify.sh`, which
+   reads every input from the environment, never from `${{ }}` in the script)
 2. **List commits**: Shows all commits being verified
 3. **Query GitHub API**: For each commit, check verification status
 4. **Collect results**: Track unsigned commits
@@ -179,12 +187,17 @@ verify-mode: release
 
 The action uses GitHub's commit verification endpoint:
 ```bash
-gh api repos/{owner}/{repo}/commits/{sha} --jq '.commit.verification.verified'
+gh api repos/{owner}/{repo}/commits/{sha} --jq '.commit.verification | "\(.verified) \(.reason)"'
 ```
 
 Returns:
 - `true`: Commit is signed and verified
-- `false`: Commit is not signed or verification failed
+- `false`: Commit is not signed or verification failed; the log shows
+  GitHub's `reason` (for example `unsigned`, `unknown_key`, `bad_email`)
+
+A commit GitHub rewrote is not signed: **Rebase and merge** recreates each
+commit without a signature, while squash merges and merge commits are signed
+by GitHub. Disable rebase merging on repositories that use this action.
 
 ### Signature Types Supported
 
@@ -303,16 +316,26 @@ All commits must be signed with GPG or SSH keys.
    - Key type: Signing Key
 ```
 
-### 5. Handle Force Pushes
+### 5. Force Pushes
 
-For workflows on protected branches, force pushes create new history:
+No extra configuration is needed. Keep `fetch-depth: 0` on the checkout and
+use `verify-mode: push`: when a force push has replaced the branch's previous
+tip, the action verifies the commits the push event lists instead of
+`before..HEAD` (see [Push Mode](#push-mode-verify-mode-push)). Before this,
+any force push failed the job with `fatal: Invalid revision range`.
 
-```yaml
-- uses: actions/checkout@v4
-  with:
-    fetch-depth: 0
-    ref: ${{ github.event.after }}  # Handle force push
+## Testing
+
+The commit selection is tested offline, with a throwaway repository, a fake
+push event and a stub `gh` (no network, no token):
+
+```bash
+bash security/verify-signed-commits/tests/run.sh
 ```
+
+It covers fast-forward and force pushes, rewinds, new branches, release and
+PR modes, unsigned commits, and the cases that must fail closed. CI runs it in
+`.github/workflows/pr.yml`.
 
 ## Troubleshooting
 
@@ -565,7 +588,7 @@ MIT License - Copyright (c) 2025 Erick Bourgeois, firestoned
 ## Compatibility
 
 - **GitHub Actions**: All GitHub-hosted runners
-- **Self-hosted runners**: Requires `git` and `gh` CLI
+- **Self-hosted runners**: Requires `git`, `gh` and, for force pushes, `jq`
 - **GitHub API**: Uses GitHub REST API v3
 - **Git versions**: Tested with Git 2.30+
 

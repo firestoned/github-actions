@@ -27,6 +27,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is installed, since the key is derived from `rustc -vV`.
 
 ### Fixed
+- **security/verify-signed-commits** - A force push failed push mode with
+  `fatal: Invalid revision range <before>..HEAD`: the replaced tip
+  (`github.event.before`) is not in the checkout, so nothing was verified and
+  every job behind the check was skipped. When the previous tip is missing,
+  the action now verifies the commits the push event's payload lists (the
+  commits reachable from the new tip and not the old one), falls back to
+  fetching the old tip when there is no payload, and fails closed when it
+  cannot tell what the push added or the payload is at GitHub's 2048-commit
+  cap. A rewind verifies the tip. The logic moved to `verify.sh`, every input
+  now reaches it through `env:` (none through `${{ }}` in the script, as in
+  #27) and is checked, and a failed commit's log line shows GitHub's
+  verification `reason`. Offline tests (`tests/run.sh`, 18 cases with a stub
+  `gh`) run in `pr.yml`; the README no longer suggests `ref:
+  github.event.after` as the force-push workaround, and says why Rebase and
+  merge produces unsigned commits.
 - **pr.yml** - The `rust/cache-cargo` test built a project in a subdirectory,
   cached a root `target/` that did not exist, and asserted nothing. It now
   points `workspaces` at the project, checks the `cache-hit` output, builds
