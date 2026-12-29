@@ -26,6 +26,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   output, and a step summary. The action now fails fast if no Rust toolchain
   is installed, since the key is derived from `rustc -vV`.
 
+### Security
+- **rust/security-scan** - The Rust toolchain is pinned. The action ran
+  `dtolnay/rust-toolchain@stable`: a moving ref to third-party code, installing
+  whatever `stable` was that day, in the job that decides whether a dependency
+  is vulnerable. That action is now pinned by commit SHA, and the new
+  `toolchain` input is an exact version (default `1.101.0`). Existing `uses:`
+  lines keep working. `cargo-audit-version` reaches the script through `env:`,
+  not `${{ }}`. The README gave the wrong default for it (`0.21.0`; it is
+  `0.22.0`).
+- **pr.yml** - The `rust/security-scan` test ran `cargo audit || true` by hand
+  and never used the action. It now runs the action on a generated project and
+  checks the toolchain and the report.
+
 ### Fixed
 - **security/verify-signed-commits** - A force push failed push mode with
   `fatal: Invalid revision range <before>..HEAD`: the replaced tip

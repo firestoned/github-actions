@@ -30,6 +30,21 @@ A composite GitHub Action that scans Rust dependencies for known security vulner
     cargo-audit-version: '0.21.0'
 ```
 
+### Custom Rust Toolchain
+
+The toolchain is an exact version, never `stable`, so a Rust release cannot change a scan that
+nobody touched. Pass the version your project pins:
+
+```yaml
+- name: Security scan
+  uses: firestoned/github-actions/rust/security-scan@v1
+  with:
+    toolchain: '1.101.0'
+```
+
+If the repository has a `rust-toolchain.toml`, rustup uses that version for the `cargo` commands,
+whatever this input says; set both to the same version to install only one.
+
 ### Custom Artifact Name
 
 ```yaml
@@ -66,7 +81,8 @@ jobs:
 
 | Name | Description | Required | Default |
 |------|-------------|----------|---------|
-| `cargo-audit-version` | Version of `cargo-audit` to install (e.g., `0.21.0`) | No | `0.21.0` |
+| `toolchain` | Rust toolchain to install, an exact version | No | `1.101.0` |
+| `cargo-audit-version` | Version of `cargo-audit` to install (e.g., `0.21.0`) | No | `0.22.0` |
 | `upload-artifact-name` | Name for the audit report artifact | No | `cargo-audit-report` |
 
 ## Outputs
@@ -86,7 +102,7 @@ The `audit-report.json` file contains:
 
 ### Scan Process
 
-1. **Install Rust toolchain**: Ensures `cargo` is available
+1. **Install Rust toolchain**: The exact version in `toolchain`, through an action pinned by commit SHA
 2. **Cache dependencies**: Speeds up dependency resolution
 3. **Check binary cache**: Looks for cached `cargo-audit` binary
 4. **Install cargo-audit**: Only if not cached

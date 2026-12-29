@@ -1043,35 +1043,29 @@ jobs:
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
+      # At the root: the action scans the workspace's own Cargo.lock.
       - name: Create test project
         run: |
-          cargo init test-security
-          cd test-security
-          cat > Cargo.toml <<'EOF'
-          [package]
-          name = "test-security"
-          version = "0.1.0"
-          edition = "2021"
-
-          [dependencies]
+          cargo init --name test-security --vcs none .
+          cat >> Cargo.toml <<'EOF'
           serde = "1.0"
           EOF
+          cargo generate-lockfile
 
-      - name: Setup Rust
-        uses: ./rust/setup-rust-build
-        with:
-          target: x86_64-unknown-linux-gnu
-
+      # Not the default, so the check below proves the input is what gets installed.
       - name: Test security-scan action
-        working-directory: test-security
+        uses: ./rust/security-scan
+        with:
+          toolchain: '1.100.0'
+          upload-artifact-name: test-security-scan-report
+
+      - name: Verify the pinned toolchain and the report
         run: |
-          # Install cargo-audit
-          cargo install cargo-audit --version 0.22.0
-
-          # Run audit (may or may not find vulnerabilities)
-          cargo audit || true
-
-          echo "✓ Security scan completed"
+          set -euo pipefail
+          rustup toolchain list
+          rustup toolchain list | grep -q '^1\.100\.0-' || { echo "::error::toolchain 1.100.0 was not installed"; exit 1; }
+          jq -e '.vulnerabilities.count == 0' audit-report.json
+          echo "✓ Security scan completed on the pinned toolchain"
 
   test-trivy-scan:
     name: Test security/trivy-scan
